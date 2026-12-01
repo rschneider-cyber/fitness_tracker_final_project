@@ -10,6 +10,59 @@ set_site_information(
     links=["github.com/rschneider-cyber/fitness_tracker_final_project"]
 )
 
+add_website_css("""
+body {
+    font-family: Arial, sans-serif;
+    color: #1f2933;
+    max-width: 1000px;
+    margin: 30px auto;
+    padding: 25px;
+    background-color: #ffffff;
+    border: 1px solid #d9e2ec;
+    border-radius: 10px;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+}
+.container {
+    max-width: 100%;
+}
+h1, h2 {
+    color: #102a43;
+}
+a {
+    color: #0b5394;
+    font-weight: bold;
+    text-decoration: underline;
+}
+a:hover {
+    color: #073763;
+}
+button, input[type="submit"] {
+    background-color: #1d4ed8;
+    color: #ffffff;
+    border: none;
+    padding: 8px 14px;
+    border-radius: 5px;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: bold;
+}
+button:hover, input[type="submit"]:hover {
+    background-color: #1e40af;
+}
+input[type="text"], select {
+    color: #1f2933;
+    background-color: #f8fafc;
+    padding: 6px 10px;
+    border: 2px solid #64748b;
+    border-radius: 5px;
+    font-size: 14px;
+}
+input[type="text"]:focus, select:focus, button:focus, a:focus {
+    outline: 3px solid #f59e0b;
+    outline-offset: 2px;
+}
+""")
+
 # Dataclass for workout entry and state of the app
 @dataclass
 class WorkoutEntry:
@@ -191,18 +244,22 @@ def add_workout_submit(
 def show_log(state: State) -> Page:
     """
     Workout log display page. Also allows the user to filter their logs by
-    category and view favorite logs.
+    category, delete entries, and view favorite logs.
     """
     items = []
     
-    for workout in state.workouts:
+    for i in range(len(state.workouts)):
+        workout = state.workouts[i]
         if state.selected_category == "All" or workout.category == state.selected_category:
             fav_tag = " ⭐" if workout.is_favorite else ""
             entry_text = (
                 f"• {workout.name} ({workout.category}) — "
-                f"{workout.duration} mins | {workout.calories} cal{fav_tag}"
+                f"{workout.duration} mins | {workout.calories} cal{fav_tag} "
             )
-            items.append(Text(entry_text))
+            items.append(Row(
+                Text(entry_text),
+                Button("🗑️ Delete", delete_workout, Argument("workout_index", i))
+            ))
             items.append(LineBreak())
 
     if not items:
@@ -213,13 +270,25 @@ def show_log(state: State) -> Page:
         Header("Workout Log"),
         Text(f"Filter by Category (Current: {state.selected_category}):"),
         LineBreak(),
-        SelectBox("category_filter", ["All", "Cardio", "Strength", "Flexibility", "Other"]),
+        SelectBox(
+            "category_filter",
+            ["All", "Cardio", "Strength", "Flexibility", "Other"],
+            default_value=state.selected_category
+        ),
         Button("Apply Filter", filter_category),
         LineBreak(),
         LineBreak(),
         Header("Your Logged Activities", level=2),
         *items
     ])
+
+
+@route
+def delete_workout(state: State, workout_index: int) -> Page:
+    """Deletes a workout entry at the given index and refreshes the log."""
+    if 0 <= workout_index < len(state.workouts):
+        state.workouts.pop(workout_index)
+    return show_log(state)
 
 
 @route
@@ -247,6 +316,7 @@ def show_stats(state: State) -> Page:
     cardio_count = count_by_category(state.workouts, "Cardio")
     strength_count = count_by_category(state.workouts, "Strength")
     flex_count = count_by_category(state.workouts, "Flexibility")
+    other_count = count_by_category(state.workouts, "Other")
 
     return Page(state, [
         *make_navbar(),
@@ -273,6 +343,9 @@ def show_stats(state: State) -> Page:
         LineBreak(),
 
         Text(f"• Flexibility Sessions: {flex_count}"),
+        LineBreak(),
+
+        Text(f"• Other Sessions: {other_count}"),
     ])
 
 
@@ -296,7 +369,11 @@ def show_settings(state: State) -> Page:
         Text("Primary Fitness Focus:"),
         LineBreak(),
 
-        SelectBox("fitness_focus", ["General Health", "Weight Loss", "Muscle Building", "Endurance"]),
+        SelectBox(
+            "fitness_focus",
+            ["General Health", "Weight Loss", "Muscle Building", "Endurance"],
+            default_value=state.fitness_focus
+        ),
         LineBreak(),
         LineBreak(),
 
@@ -636,7 +713,8 @@ assert_equal(
         LineBreak(),
         SelectBox(
             "category_filter",
-            ["All", "Cardio", "Strength", "Flexibility", "Other"]
+            ["All", "Cardio", "Strength", "Flexibility", "Other"],
+            default_value="All"
         ),
         Button("Apply Filter", filter_category),
         LineBreak(),
@@ -656,15 +734,22 @@ assert_equal(
         LineBreak(),
         SelectBox(
             "category_filter",
-            ["All", "Cardio", "Strength", "Flexibility", "Other"]
+            ["All", "Cardio", "Strength", "Flexibility", "Other"],
+            default_value="All"
         ),
         Button("Apply Filter", filter_category),
         LineBreak(),
         LineBreak(),
         Header("Your Logged Activities", level=2),
-        Text("• Run (Cardio) — 30 mins | 200 cal ⭐"),
+        Row(
+            Text("• Run (Cardio) — 30 mins | 200 cal ⭐ "),
+            Button("🗑️ Delete", delete_workout, Argument("workout_index", 0))
+        ),
         LineBreak(),
-        Text("• Lift (Strength) — 20 mins | 150 cal"),
+        Row(
+            Text("• Lift (Strength) — 20 mins | 150 cal "),
+            Button("🗑️ Delete", delete_workout, Argument("workout_index", 1))
+        ),
         LineBreak()
     ])
 )
@@ -686,15 +771,47 @@ assert_equal(
         LineBreak(),
         SelectBox(
             "category_filter",
-            ["All", "Cardio", "Strength", "Flexibility", "Other"]
+            ["All", "Cardio", "Strength", "Flexibility", "Other"],
+            default_value="Cardio"
         ),
         Button("Apply Filter", filter_category),
         LineBreak(),
         LineBreak(),
         Header("Your Logged Activities", level=2),
-        Text("• Run (Cardio) — 30 mins | 200 cal ⭐"),
+        Row(
+            Text("• Run (Cardio) — 30 mins | 200 cal ⭐ "),
+            Button("🗑️ Delete", delete_workout, Argument("workout_index", 0))
+        ),
         LineBreak()
     ])
+)
+
+delete_state = State(
+    workouts=[
+        WorkoutEntry("Run", "Cardio", 30, 200, True),
+        WorkoutEntry("Lift", "Strength", 20, 150, False)
+    ],
+    daily_goal_minutes=50,
+    selected_category="All",
+    user_name="Test User",
+    fitness_focus="General Health",
+    motto="Keep going!"
+)
+assert_equal(
+    delete_workout(delete_state, 0),
+    show_log(delete_state)
+)
+assert_equal(
+    delete_state.workouts,
+    [WorkoutEntry("Lift", "Strength", 20, 150, False)]
+)
+assert_equal(
+    delete_workout(delete_state, 5),
+    show_log(delete_state)
+)
+assert_equal(
+    delete_state.workouts,
+    [WorkoutEntry("Lift", "Strength", 20, 150, False)]
 )
 
 filter_state = State(
@@ -737,7 +854,9 @@ assert_equal(
         LineBreak(),
         Text("• Strength Sessions: 1"),
         LineBreak(),
-        Text("• Flexibility Sessions: 0")
+        Text("• Flexibility Sessions: 0"),
+        LineBreak(),
+        Text("• Other Sessions: 0")
     ])
 )
 
@@ -761,7 +880,9 @@ assert_equal(
         LineBreak(),
         Text("• Strength Sessions: 0"),
         LineBreak(),
-        Text("• Flexibility Sessions: 0")
+        Text("• Flexibility Sessions: 0"),
+        LineBreak(),
+        Text("• Other Sessions: 0")
     ])
 )
 
@@ -779,7 +900,8 @@ assert_equal(
         LineBreak(),
         SelectBox(
             "fitness_focus",
-            ["General Health", "Weight Loss", "Muscle Building", "Endurance"]
+            ["General Health", "Weight Loss", "Muscle Building", "Endurance"],
+            default_value="General Health"
         ),
         LineBreak(),
         LineBreak(),
